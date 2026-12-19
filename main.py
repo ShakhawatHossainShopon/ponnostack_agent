@@ -44,8 +44,40 @@ def _fetch_core_vps() -> Optional[Dict[str, Any]]:
     return None
 
 
+def _slim_core_vps(raw: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if not isinstance(raw, dict):
+        return None
+    svcs_wrap = raw.get("services") or {}
+    slim_svcs = [
+        {
+            "service_id": s.get("service_id"),
+            "display_name": s.get("display_name"),
+            "owner_app": s.get("owner_app"),
+            "runtime_status": s.get("runtime_status"),
+            "local_port": s.get("local_port"),
+            "pid": s.get("pid"),
+            "health_ok": s.get("health_ok"),
+        }
+        for s in (svcs_wrap.get("services") or [])
+    ]
+    return {
+        "version": raw.get("version"),
+        "vps_status": raw.get("vps_status"),
+        "vps_mode": raw.get("vps_mode"),
+        "lid_state": raw.get("lid_state"),
+        "power": raw.get("power"),
+        "system_health": raw.get("system_health"),
+        "services": {
+            "total_count": svcs_wrap.get("total_count", len(slim_svcs)),
+            "enabled_count": svcs_wrap.get("enabled_count", 0),
+            "running_count": svcs_wrap.get("running_count", 0),
+            "services": slim_svcs,
+        },
+    }
+
+
 def sync_once() -> bool:
-    core_vps = _fetch_core_vps()
+    core_vps = _slim_core_vps(_fetch_core_vps())
     if not PONNOSTACK_SYNC_URL or not PONNOSTACK_VPS_KEY:
         return False
     payload = {
@@ -63,7 +95,11 @@ def sync_once() -> bool:
         r = _session.post(
             PONNOSTACK_SYNC_URL,
             json=payload,
-            headers={"Content-Type": "application/json", "X-VPS-Key": PONNOSTACK_VPS_KEY},
+            headers={
+                "Content-Type": "application/json",
+                "X-VPS-Key": PONNOSTACK_VPS_KEY,
+                "User-Agent": "PonnoStackAgent/1.0",
+            },
             timeout=5,
         )
         return r.status_code == 200
