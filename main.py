@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 
 BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR / ".env", override=True)
 
 VERSION = (BASE_DIR / "VERSION").read_text(encoding="utf-8").strip() if (BASE_DIR / "VERSION").exists() else "1.0.0"
 PONNOSTACK_SYNC_URL = os.getenv("PONNOSTACK_SYNC_URL", "").strip() or "https://ponnostack.shop/backend/api/vps/sync"
