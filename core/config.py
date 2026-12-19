@@ -38,6 +38,10 @@ class Settings:
         or f"{PONNOSTACK_BASE_URL}/api/vps/sync"
     )
     PONNOSTACK_VPS_KEY: str = os.getenv("PONNOSTACK_VPS_KEY", "").strip()
+    PONNOSTACK_LEAD_STAGE_URL: str = (
+        os.getenv("PONNOSTACK_LEAD_STAGE_URL", "").strip()
+        or f"{PONNOSTACK_BASE_URL}/api/ai-workspace/stage-leads"
+    )
     CORE_VPS_URL: str = (
         os.getenv("CORE_VPS_URL", "http://127.0.0.1:5050/api/core/snapshot").strip()
         or "http://127.0.0.1:5050/api/core/snapshot"

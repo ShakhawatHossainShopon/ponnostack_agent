@@ -70,6 +70,12 @@ class SyncService:
         if not settings.PONNOSTACK_SYNC_URL:
             return False
 
+        try:
+            from departments.lead_dept import lead_department
+            lead_department.poll_remote_jobs()
+        except Exception:
+            pass
+
         ai_status = dict(llm_router.last_ai_status)
         payload: Dict[str, Any] = {
             "agent_status": {
@@ -79,6 +85,7 @@ class SyncService:
                 "status": "ONLINE",
                 "uptime_seconds": get_uptime_seconds(),
                 "ai_status": ai_status,
+                "departments": ["lead_dept"],
             },
             "ai_status": ai_status,
             "core_vps": core_vps,
