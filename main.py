@@ -15,7 +15,7 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 VERSION = (BASE_DIR / "VERSION").read_text(encoding="utf-8").strip() if (BASE_DIR / "VERSION").exists() else "1.0.0"
-PONNOSTACK_SYNC_URL = os.getenv("PONNOSTACK_SYNC_URL", "").strip()
+PONNOSTACK_SYNC_URL = os.getenv("PONNOSTACK_SYNC_URL", "").strip() or "https://ponnostack.shop/backend/api/vps/sync"
 PONNOSTACK_VPS_KEY = os.getenv("PONNOSTACK_VPS_KEY", "").strip()
 CORE_VPS_URL = os.getenv("CORE_VPS_URL", "http://127.0.0.1:5050/api/core/snapshot").strip()
 SYNC_INTERVAL = max(2, int(os.getenv("SYNC_INTERVAL", "5")))
@@ -78,10 +78,9 @@ def _slim_core_vps(raw: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 
 def sync_once() -> bool:
     core_vps = _slim_core_vps(_fetch_core_vps())
-    if not PONNOSTACK_SYNC_URL or not PONNOSTACK_VPS_KEY:
+    if not PONNOSTACK_SYNC_URL:
         return False
     payload = {
-        "vps_key": PONNOSTACK_VPS_KEY,
         "agent_status": {
             "service": "ponnostack_agent",
             "version": VERSION,
@@ -92,15 +91,18 @@ def sync_once() -> bool:
         "core_vps": core_vps,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "PonnoStackAgent/1.0",
+    }
+    if PONNOSTACK_VPS_KEY:
+        payload["vps_key"] = PONNOSTACK_VPS_KEY
+        headers["X-VPS-Key"] = PONNOSTACK_VPS_KEY
     try:
         r = _session.post(
             PONNOSTACK_SYNC_URL,
             json=payload,
-            headers={
-                "Content-Type": "application/json",
-                "X-VPS-Key": PONNOSTACK_VPS_KEY,
-                "User-Agent": "PonnoStackAgent/1.0",
-            },
+            headers=headers,
             timeout=5,
         )
         return r.status_code == 200
