@@ -68,3 +68,32 @@ def qualify_lead(lead: Dict[str, Any]) -> Dict[str, Any]:
             except Exception:
                 pass
     return _rule_based_fallback(lead)
+
+
+def research_bd_keywords(topic: str, method_type: str = "meta_ads", count: int = 8) -> list:
+    prompt = (
+        "You are a Bangladesh F-commerce & SME market researcher for PonnoStack.\n"
+        f"Generate {count} high-converting search keywords (mix of Bangla and English) to find active Bangladesh product sellers on Facebook who do NOT have a website.\n"
+        f"Topic/Niche: {topic or 'Popular Bangladesh E-commerce / F-commerce products'}\n"
+        f"Search Method: {method_type}\n"
+        "Return ONLY a JSON array of strings, e.g. [\"ক্যাশ অন ডেলিভারি শাড়ী\", \"panjabi collection dhaka\"]."
+    )
+    res = llm_router.invoke(prompt)
+    if res.get("ok") and res.get("response"):
+        raw = str(res["response"]).strip()
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
+        m = re.search(r"\[[\s\S]*\]", raw)
+        if m:
+            try:
+                arr = json.loads(m.group(0))
+                if isinstance(arr, list):
+                    return [str(x).strip()[:120] for x in arr if str(x).strip()][:count]
+            except Exception:
+                pass
+    return [
+        "ক্যাশ অন ডেলিভারি",
+        "অর্ডার করতে ইনবক্সে মেসেজ দিন",
+        "সারা বাংলাদেশে হোম ডেলিভারি",
+        "পাঞ্জাবি কালেকশন ঢাকা",
+        "স্কিনকেয়ার প্রোডাক্টস বিডি",
+    ]

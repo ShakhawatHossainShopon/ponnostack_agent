@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Deque, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, quote_plus, unquote, urlparse
 import requests
-from ai.prompts.lead_qualify import qualify_lead
+from ai.prompts.lead_qualify import qualify_lead, research_bd_keywords
 from core.config import settings
 from core.logger import get_logger
 
@@ -568,6 +568,27 @@ class LeadDepartment:
             if jstat == "PENDING" and self.state in ("IDLE", "COMPLETED", "STOPPED", "ERROR"):
                 kws = job.get("keywords") or []
                 srcs = job.get("sources") or ["meta_ads", "fb_search", "google_maps"]
+                if srcs == ["keyword_research"]:
+                    topic = kws[0] if kws else ""
+                    method_type = kws[1] if len(kws) > 1 else "meta_ads"
+                    self.batch_id = jbid
+                    self.state = "HUNTING"
+                    self.current_keyword = topic or "BD F-Commerce"
+                    self.current_source = "gemini_research"
+                    self.timeline.clear()
+                    self._add_timeline("RESEARCH", f"Gemini researching keywords for '{self.current_keyword}'...")
+                    self._sync_progress_remote()
+                    suggestions = research_bd_keywords(topic, method_type, count=8)
+                    self._post_json(f"{settings.PONNOSTACK_BASE_URL}/api/leads/keywords/import", {
+                        "keywords": suggestions,
+                        "method_type": method_type,
+                    })
+                    self.state = "COMPLETED"
+                    self.found_count = len(suggestions)
+                    self.staged_count = len(suggestions)
+                    self._add_timeline("COMPLETED", "Researched & saved: " + " | ".join(suggestions))
+                    self._sync_progress_remote()
+                    return
                 lim = int(job.get("target_limit") or 50)
                 if kws:
                     from services.scheduler_service import scheduler_service
