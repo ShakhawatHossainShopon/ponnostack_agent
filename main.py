@@ -34,7 +34,7 @@ def _uptime_seconds() -> int:
 
 def _fetch_core_vps() -> Optional[Dict[str, Any]]:
     try:
-        r = _session.get(CORE_VPS_URL, timeout=1.5)
+        r = _session.get(CORE_VPS_URL, timeout=4.0)
         if r.status_code == 200:
             body = r.json()
             if body.get("success") and isinstance(body.get("data"), dict):
