@@ -210,11 +210,12 @@ class LeadDepartment:
                 browser.close()
         return out
 
-    def _hunt_fb_search(self, keyword: str, cap: int) -> Tuple[List[Dict[str, Any]], int]:
+    def _hunt_fb_search(self, keyword: str, cap: int, city: str = "Dhaka") -> Tuple[List[Dict[str, Any]], int]:
         from ddgs import DDGS
         queries = [
             f'site:facebook.com "{keyword}" Bangladesh',
-            f'site:facebook.com "{keyword}" Dhaka OR BDT OR "inbox" OR "Cash on Delivery"',
+            f'site:facebook.com "{keyword}" {city} OR BDT OR "inbox" OR "Cash on Delivery"',
+            f'site:facebook.com "{keyword}" "order" "017" OR "018" OR "019"',
         ]
         out: List[Dict[str, Any]] = []
         skipped_web = 0
@@ -259,10 +260,10 @@ class LeadDepartment:
                 })
         return out, skipped_web
 
-    def _hunt_google_maps(self, keyword: str, cap: int) -> Tuple[List[Dict[str, Any]], int, int]:
+    def _hunt_google_maps(self, keyword: str, cap: int, city: str = "Dhaka") -> Tuple[List[Dict[str, Any]], int, int]:
         from playwright.sync_api import sync_playwright
         from ddgs import DDGS
-        url = f"https://www.google.com/maps/search/{quote_plus(keyword + ' Dhaka Bangladesh')}"
+        url = f"https://www.google.com/maps/search/{quote_plus(keyword + ' ' + city + ' Bangladesh')}"
         out: List[Dict[str, Any]] = []
         skipped_web = 0
         skipped_inv = 0
@@ -482,52 +483,60 @@ class LeadDepartment:
         limit: int = cfg["limit"]
 
         try:
-            for kw in keywords:
+            cities = ["Dhaka", "Chattogram", "Sylhet"]
+            for round_idx in range(len(cities)):
                 if self._stop_event.is_set() or self.found_count >= limit:
                     break
-                for src in sources:
+                city = cities[round_idx]
+                for kw in keywords:
                     if self._stop_event.is_set() or self.found_count >= limit:
                         break
-                    with self._lock:
-                        self.state = "HUNTING"
-                        self.current_keyword = kw
-                        self.current_source = src
-                    self._add_timeline("HUNTING", f"Scanning {src} for '{kw}'...", kw, src)
-                    self._sync_progress_remote()
-
-                    need = max(3, min(12, limit - self.found_count))
-                    cands: List[Dict[str, Any]] = []
-                    if src == "meta_ads":
-                        cands = self._hunt_meta_ads(kw, need)
-                    elif src == "fb_search":
-                        cands, sw = self._hunt_fb_search(kw, need)
+                    for src in sources:
+                        if self._stop_event.is_set() or self.found_count >= limit:
+                            break
+                        if round_idx > 0 and src == "meta_ads":
+                            continue  # Meta Ad Library is country=BD wide; already scanned in Round 1
                         with self._lock:
-                            self.skipped_has_website += sw
-                    elif src == "google_maps":
-                        cands, sw, si = self._hunt_google_maps(kw, need)
-                        with self._lock:
-                            self.skipped_has_website += sw
-                            self.skipped_invalid += si
-
-                    if not cands or self._stop_event.is_set():
-                        continue
-
-                    with self._lock:
-                        self.state = "VERIFYING"
-                    self._add_timeline("VERIFYING", f"Verifying {len(cands)} candidates (No-Website + Gemini)...", kw, src)
-                    verified = self._verify_candidates(cands)
-
-                    if verified and not self._stop_event.is_set():
-                        trim = verified[: max(0, limit - self.found_count)]
-                        with self._lock:
-                            self.state = "STAGING"
-                            self.found_count += len(trim)
-                        res = self._post_json(stage_url, {"batch_id": batch_id, "leads": trim})
-                        inserted = int(((res.get("data") or {}).get("inserted")) or res.get("inserted") or len(trim))
-                        with self._lock:
-                            self.staged_count += inserted
-                        self._add_timeline("STAGED", f"Staged {inserted} verified BD FB pages for '{kw}' ({src})", kw, src)
+                            self.state = "HUNTING"
+                            self.current_keyword = kw
+                            self.current_source = src
+                        self._add_timeline("HUNTING", f"[Round {round_idx + 1}/{len(cities)} · {city}] Scanning {src} for '{kw}'...", kw, src)
                         self._sync_progress_remote()
+
+                        need = min(20, max(6, (limit - self.found_count) * 2))
+                        cands: List[Dict[str, Any]] = []
+                        if src == "meta_ads":
+                            cands = self._hunt_meta_ads(kw, need)
+                        elif src == "fb_search":
+                            cands, sw = self._hunt_fb_search(kw, need, city=city)
+                            with self._lock:
+                                self.skipped_has_website += sw
+                        elif src == "google_maps":
+                            cands, sw, si = self._hunt_google_maps(kw, need, city=city)
+                            with self._lock:
+                                self.skipped_has_website += sw
+                                self.skipped_invalid += si
+
+                        if not cands or self._stop_event.is_set():
+                            continue
+
+                        with self._lock:
+                            self.state = "VERIFYING"
+                        self._add_timeline("VERIFYING", f"Verifying {len(cands)} candidates (No-Website + Gemini)...", kw, src)
+                        self._sync_progress_remote()
+                        verified = self._verify_candidates(cands)
+
+                        if verified and not self._stop_event.is_set():
+                            trim = verified[: max(0, limit - self.found_count)]
+                            with self._lock:
+                                self.state = "STAGING"
+                                self.found_count += len(trim)
+                            res = self._post_json(stage_url, {"batch_id": batch_id, "leads": trim})
+                            inserted = int(((res.get("data") or {}).get("inserted")) or res.get("inserted") or len(trim))
+                            with self._lock:
+                                self.staged_count += inserted
+                            self._add_timeline("STAGED", f"Staged {inserted} verified BD FB pages for '{kw}' ({src})", kw, src)
+                            self._sync_progress_remote()
 
             with self._lock:
                 self.state = "STOPPED" if self._stop_event.is_set() else "COMPLETED"
@@ -606,6 +615,9 @@ class LeadDepartment:
     def get_status(self) -> Dict[str, Any]:
         with self._lock:
             elapsed = int(time.time() - self._started_ts) if self._started_ts and self.state in ("HUNTING", "VERIFYING", "STAGING") else 0
+            avg_sec = round(elapsed / self.found_count, 1) if (self.found_count > 0 and elapsed > 0) else 14.0
+            remaining = max(0, self.target_limit - self.found_count)
+            eta_sec = int(remaining * avg_sec) if self.state in ("HUNTING", "VERIFYING", "STAGING") else 0
             return {
                 "batch_id": self.batch_id,
                 "state": self.state,
@@ -619,6 +631,8 @@ class LeadDepartment:
                 "current_source": self.current_source,
                 "current_step": self.current_step,
                 "elapsed_sec": elapsed,
+                "avg_sec_per_lead": avg_sec,
+                "eta_seconds": eta_sec,
                 "timeline": list(self.timeline),
             }
 
