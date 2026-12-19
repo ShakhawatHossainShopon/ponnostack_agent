@@ -81,6 +81,7 @@ def sync_once() -> bool:
     if not PONNOSTACK_SYNC_URL or not PONNOSTACK_VPS_KEY:
         return False
     payload = {
+        "vps_key": PONNOSTACK_VPS_KEY,
         "agent_status": {
             "service": "ponnostack_agent",
             "version": VERSION,
