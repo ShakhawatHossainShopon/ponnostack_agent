@@ -557,9 +557,22 @@ class LeadDepartment:
                             self._add_timeline("STAGED", f"Staged {inserted} verified BD FB pages for '{kw}' ({src})", kw, src)
                             self._sync_progress_remote()
 
+            if self._stop_event.is_set():
+                with self._lock:
+                    self.state = "IDLE"
+                    self.batch_id = ""
+                    self.found_count = 0
+                    self.staged_count = 0
+                    self.skipped_has_website = 0
+                    self.skipped_invalid = 0
+                    self.current_keyword = ""
+                    self.current_source = ""
+                    self.current_step = "Ready to hunt BD Facebook Pages (No Website)"
+                    self.timeline.clear()
+                return
             with self._lock:
-                self.state = "STOPPED" if self._stop_event.is_set() else "COMPLETED"
-            self._add_timeline(self.state, f"Finished: {self.found_count} found, {self.staged_count} staged, {self.skipped_has_website} skipped (website)")
+                self.state = "COMPLETED"
+            self._add_timeline("COMPLETED", f"Finished: {self.found_count} found, {self.staged_count} staged, {self.skipped_has_website} skipped (website)")
             self._sync_progress_remote()
         except Exception as exc:
             logger.exception("Lead batch %s error: %s", batch_id, exc)
@@ -587,15 +600,24 @@ class LeadDepartment:
             body = r.json()
             job = ((body.get("data") or {}).get("job")) if isinstance(body, dict) else None
             if not isinstance(job, dict):
-                return
-            jstat = str(job.get("status") or "").upper()
-            jbid = str(job.get("batch_id") or "")
-            if jstat == "STOPPED" and self.state in ("HUNTING", "VERIFYING", "STAGING") and jbid == self.batch_id:
-                if not self._stop_event.is_set():
+                jstat, jbid = "", ""
+            else:
+                jstat = str(job.get("status") or "").upper()
+                jbid = str(job.get("batch_id") or "")
+            if (not isinstance(job, dict)) or (jstat == "STOPPED" and jbid == self.batch_id):
+                if self.state in ("HUNTING", "VERIFYING", "STAGING"):
                     self._stop_event.set()
                     with self._lock:
-                        self.state = "STOPPED"
-                    self._add_timeline("STOPPED", "Stop signal received from PonnoStack UI; halting gracefully...")
+                        self.state = "IDLE"
+                        self.batch_id = ""
+                        self.found_count = 0
+                        self.staged_count = 0
+                        self.skipped_has_website = 0
+                        self.skipped_invalid = 0
+                        self.current_keyword = ""
+                        self.current_source = ""
+                        self.current_step = "Ready to hunt BD Facebook Pages (No Website)"
+                        self.timeline.clear()
                 return
             if jstat == "PENDING" and self.state in ("IDLE", "COMPLETED", "STOPPED", "ERROR"):
                 kws = job.get("keywords") or []
