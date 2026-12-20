@@ -8,8 +8,8 @@ router = APIRouter(tags=["leads"])
 
 class KeywordResearchReq(BaseModel):
     topic: str = ""
-    method_type: str = "meta_ads"
-    count: int = 8
+    method_type: str = "all"
+    count: int = 12
 
 
 @router.post("/leads/research-keywords")

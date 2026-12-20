@@ -624,24 +624,28 @@ class LeadDepartment:
                 srcs = job.get("sources") or ["meta_ads", "fb_search", "google_maps"]
                 if srcs == ["keyword_research"]:
                     topic = kws[0] if kws else ""
-                    method_type = kws[1] if len(kws) > 1 else "meta_ads"
                     self.batch_id = jbid
                     self.state = "HUNTING"
                     self.current_keyword = topic or "BD F-Commerce"
                     self.current_source = "gemini_research"
                     self.timeline.clear()
-                    self._add_timeline("RESEARCH", f"Gemini researching keywords for '{self.current_keyword}'...")
+                    self._add_timeline("RESEARCH", f"Gemini researching tagged keywords for '{self.current_keyword}'...")
                     self._sync_progress_remote()
-                    suggestions = research_bd_keywords(topic, method_type, count=8)
-                    self._post_json(f"{settings.PONNOSTACK_BASE_URL}/api/leads/keywords/import", {
-                        "keywords": suggestions,
-                        "method_type": method_type,
-                    })
+                    suggestions = research_bd_keywords(topic, "all", count=12)
                     self.state = "COMPLETED"
                     self.found_count = len(suggestions)
                     self.staged_count = len(suggestions)
-                    self._add_timeline("COMPLETED", "Researched & saved: " + " | ".join(suggestions))
+                    with self._lock:
+                        self.timeline.appendleft({
+                            "time_bdt": datetime.now(BDT).strftime("%H:%M:%S"),
+                            "step": "KEYWORDS_READY",
+                            "keyword": self.current_keyword,
+                            "source": "gemini_research",
+                            "detail": f"Researched {len(suggestions)} tagged keywords",
+                            "keywords": suggestions,
+                        })
                     self._sync_progress_remote()
+                    self.state = "IDLE"
                     return
                 lim = int(job.get("target_limit") or 50)
                 if kws:

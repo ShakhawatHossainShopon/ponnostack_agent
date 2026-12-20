@@ -70,15 +70,16 @@ def qualify_lead(lead: Dict[str, Any]) -> Dict[str, Any]:
     return _rule_based_fallback(lead)
 
 
-def research_bd_keywords(topic: str, method_type: str = "meta_ads", count: int = 8) -> list:
+def research_bd_keywords(topic: str, method_type: str = "all", count: int = 12) -> list:
     prompt = (
         "You are a Bangladesh F-commerce & SME market researcher for PonnoStack.\n"
         f"Generate {count} high-converting search keywords (mix of Bangla and English) to find active Bangladesh product sellers on Facebook who do NOT have a website.\n"
         f"Topic/Niche: {topic or 'Popular Bangladesh E-commerce / F-commerce products'}\n"
-        f"Search Method: {method_type}\n"
-        "Return ONLY a JSON array of strings, e.g. [\"ক্যাশ অন ডেলিভারি শাড়ী\", \"panjabi collection dhaka\"]."
+        "Tag each keyword with the best discovery source: \"meta_ads\" (ad copy/CTA phrases), \"fb_search\" (FB shop/niche phrases), or \"google_maps\" (local shop/market phrases).\n"
+        "Return ONLY a JSON array of objects: [{\"keyword\": \"ক্যাশ অন ডেলিভারি শাড়ী\", \"method_type\": \"meta_ads\"}, ...]."
     )
     res = llm_router.invoke(prompt)
+    valid_methods = ("meta_ads", "fb_search", "google_maps")
     if res.get("ok") and res.get("response"):
         raw = str(res["response"]).strip()
         raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
@@ -87,13 +88,26 @@ def research_bd_keywords(topic: str, method_type: str = "meta_ads", count: int =
             try:
                 arr = json.loads(m.group(0))
                 if isinstance(arr, list):
-                    return [str(x).strip()[:120] for x in arr if str(x).strip()][:count]
+                    out = []
+                    for x in arr:
+                        if isinstance(x, dict) and str(x.get("keyword") or "").strip():
+                            mt = str(x.get("method_type") or "meta_ads").strip()
+                            if mt not in valid_methods:
+                                mt = "meta_ads"
+                            out.append({"keyword": str(x["keyword"]).strip()[:120], "method_type": mt})
+                        elif isinstance(x, str) and x.strip():
+                            out.append({"keyword": x.strip()[:120], "method_type": "meta_ads"})
+                    if out:
+                        return out[:count]
             except Exception:
                 pass
     return [
-        "ক্যাশ অন ডেলিভারি",
-        "অর্ডার করতে ইনবক্সে মেসেজ দিন",
-        "সারা বাংলাদেশে হোম ডেলিভারি",
-        "পাঞ্জাবি কালেকশন ঢাকা",
-        "স্কিনকেয়ার প্রোডাক্টস বিডি",
+        {"keyword": "ক্যাশ অন ডেলিভারি", "method_type": "meta_ads"},
+        {"keyword": "অর্ডার করতে ইনবক্সে মেসেজ দিন", "method_type": "meta_ads"},
+        {"keyword": "সারা বাংলাদেশে হোম ডেলিভারি", "method_type": "meta_ads"},
+        {"keyword": "পাঞ্জাবি কালেকশন ঢাকা", "method_type": "fb_search"},
+        {"keyword": "স্কিনকেয়ার প্রোডাক্টস বিডি", "method_type": "fb_search"},
+        {"keyword": "লেডিস বুটিক অনলাইন শপ", "method_type": "fb_search"},
+        {"keyword": "saree shop dhaka", "method_type": "google_maps"},
+        {"keyword": "cosmetics store chattogram", "method_type": "google_maps"},
     ]
