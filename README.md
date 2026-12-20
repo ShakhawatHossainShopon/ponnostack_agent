@@ -1,4 +1,4 @@
-# PonnoStack Agent (`v1.1.5`)
+# PonnoStack Agent (`v1.1.6`)
 
 Modular FastAPI AI Agent platform supervised by `C:\Core-VPS` (`Core_VPS_Sentinel`, Port `5060`), with LangChain multi-LLM fallback (`gemini-3.5-flash-lite` → `groq` → `openrouter`), SQLite WAL state (`data/ponnostack_agent.db`), APScheduler + serial single-queue worker, Lead Department (`lead_dept`) for Bangladesh Facebook Page (No-Website) discovery across Meta Ad Library, Facebook Search, and Google Maps, and live telemetry bridge to `ponnostack_backend`.
 
@@ -8,6 +8,7 @@ Modular FastAPI AI Agent platform supervised by `C:\Core-VPS` (`Core_VPS_Sentine
 - `POST /leads/hunt`, `POST /leads/stop`, `GET /leads/status` — 5-keyword 3-source lead hunting & live status
 
 ## Release Log
+- **`v1.1.6`**: Set default `HuntRequest.limit` to `20`.
 - **`v1.1.5`**: Suppress late `_sync_progress_remote` calls once `_stop_event` is set so stopped hunts never re-emit hunting/finished logs.
 - **`v1.1.4`**: Gemini `research_bd_keywords` now returns tagged keywords (`meta_ads`, `fb_search`, `google_maps`) for filterable review & import in `#keywords`.
 - **`v1.1.3`**: Clean `IDLE` reset on remote Stop/Delete without re-syncing cleared batch.

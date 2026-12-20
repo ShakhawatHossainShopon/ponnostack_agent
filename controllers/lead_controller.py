@@ -6,7 +6,7 @@ from services.scheduler_service import scheduler_service
 
 class HuntRequest(BaseModel):
     keywords: List[str] = Field(..., min_length=1, max_length=10)
-    limit: int = Field(default=50, ge=1, le=100)
+    limit: int = Field(default=20, ge=1, le=100)
     sources: List[str] = Field(default_factory=lambda: ["meta_ads", "fb_search", "google_maps"])
     stage_url: Optional[str] = None
 
