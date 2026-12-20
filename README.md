@@ -1,4 +1,4 @@
-# PonnoStack Agent (`v1.1.0`)
+# PonnoStack Agent (`v1.1.1`)
 
 Modular FastAPI AI Agent platform supervised by `C:\Core-VPS` (`Core_VPS_Sentinel`, Port `5060`), with LangChain multi-LLM fallback (`gemini-3.5-flash-lite` → `groq` → `openrouter`), SQLite WAL state (`data/ponnostack_agent.db`), APScheduler + serial single-queue worker, Lead Department (`lead_dept`) for Bangladesh Facebook Page (No-Website) discovery across Meta Ad Library, Facebook Search, and Google Maps, and live telemetry bridge to `ponnostack_backend`.
 
@@ -8,6 +8,7 @@ Modular FastAPI AI Agent platform supervised by `C:\Core-VPS` (`Core_VPS_Sentine
 - `POST /leads/hunt`, `POST /leads/stop`, `GET /leads/status` — 5-keyword 3-source lead hunting & live status
 
 ## Release Log
+- **`v1.1.1`**: Immediate remote `STOPPED` signal handling + timeline confirmation (`poll_remote_jobs`), 3-round (`Dhaka`/`Chattogram`/`Sylhet`) 50-lead production loop, and live ETA metrics.
 - **`v1.1.0`**: Added Lead Department (`departments/lead_dept.py`, `ai/prompts/lead_qualify.py`, `controllers/lead_controller.py`, `routes/lead_route.py`) with 3-source hunting (`meta_ads`, `fb_search`, `google_maps`), strict Bangladesh Facebook Page + No-Website verification (Playwright + DNS + Gemini), remote job polling (`GET /api/leads/hunt-status`), and batch staging (`POST /api/leads/stage`).
 - **`v1.0.2`**: Pre-Phase modular MVC skeleton, LangChain multi-LLM router + Gemini API live test (`/ai/test`), APScheduler & SQLite WAL init, and `ai_status` bridge.
 - **`v1.0.1`**: Dynamic `VERSION` reading for `/health` and sync payload, `4.0s` Core-VPS snapshot fetch timeout, and zero-`.env` default sync URL.

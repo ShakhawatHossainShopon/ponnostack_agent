@@ -572,7 +572,11 @@ class LeadDepartment:
             jstat = str(job.get("status") or "").upper()
             jbid = str(job.get("batch_id") or "")
             if jstat == "STOPPED" and self.state in ("HUNTING", "VERIFYING", "STAGING") and jbid == self.batch_id:
-                self._stop_event.set()
+                if not self._stop_event.is_set():
+                    self._stop_event.set()
+                    with self._lock:
+                        self.state = "STOPPED"
+                    self._add_timeline("STOPPED", "Stop signal received from PonnoStack UI; halting gracefully...")
                 return
             if jstat == "PENDING" and self.state in ("IDLE", "COMPLETED", "STOPPED", "ERROR"):
                 kws = job.get("keywords") or []
