@@ -448,6 +448,8 @@ class LeadDepartment:
             return {"ok": False, "error": str(exc)}
 
     def _sync_progress_remote(self) -> None:
+        if self._stop_event.is_set():
+            return
         url = f"{settings.PONNOSTACK_BASE_URL}/api/leads/hunt-progress"
         self._post_json(url, self.get_status())
 
@@ -541,8 +543,9 @@ class LeadDepartment:
 
                         with self._lock:
                             self.state = "VERIFYING"
-                        self._add_timeline("VERIFYING", f"Verifying {len(cands)} candidates (No-Website + Gemini)...", kw, src)
-                        self._sync_progress_remote()
+                        if not self._stop_event.is_set():
+                            self._add_timeline("VERIFYING", f"Verifying {len(cands)} candidates (No-Website + Gemini)...", kw, src)
+                            self._sync_progress_remote()
                         verified = self._verify_candidates(cands)
 
                         if verified and not self._stop_event.is_set():
