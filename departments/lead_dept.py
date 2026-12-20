@@ -1,5 +1,6 @@
 import hashlib
 import json
+import random
 import re
 import socket
 import threading
@@ -177,10 +178,10 @@ class LeadDepartment:
                 page = browser.new_page(locale="en-US", viewport={"width": 1280, "height": 800})
                 page.goto(url, timeout=22000, wait_until="networkidle")
                 page.wait_for_timeout(2000)
-                for _ in range(2):
+                for _ in range(5):
                     if self._stop_event.is_set():
                         break
-                    page.evaluate("window.scrollBy(0, 1400)")
+                    page.evaluate("window.scrollBy(0, 1500)")
                     page.wait_for_timeout(1000)
                 links = page.eval_on_selector_all(
                     "a[href*='facebook.com/']",
@@ -191,7 +192,7 @@ class LeadDepartment:
                     if len(out) >= cap or self._stop_event.is_set():
                         break
                     clean_url, msg_url = self.canonicalize_fb_url(str(item.get("href") or ""))
-                    if not clean_url or clean_url.lower() in seen:
+                    if not clean_url or clean_url.lower() in seen or clean_url.lower() in self._seen_urls:
                         continue
                     name = self.clean_page_name(str(item.get("text") or ""), clean_url)
                     if _NON_BD_SCRIPT_RE.search(name):
@@ -212,11 +213,15 @@ class LeadDepartment:
 
     def _hunt_fb_search(self, keyword: str, cap: int, city: str = "Dhaka") -> Tuple[List[Dict[str, Any]], int]:
         from ddgs import DDGS
-        queries = [
-            f'site:facebook.com "{keyword}" Bangladesh',
-            f'site:facebook.com "{keyword}" {city} OR BDT OR "inbox" OR "Cash on Delivery"',
-            f'site:facebook.com "{keyword}" "order" "017" OR "018" OR "019"',
+        modifiers = [
+            "Bangladesh",
+            f'{city} OR BDT OR "inbox" OR "Cash on Delivery"',
+            '"order now" OR "017" OR "018" OR "019"',
+            f'"{city}" "price" OR "delivery"',
+            '"boutique" OR "collection" OR "shop" Bangladesh',
         ]
+        random.shuffle(modifiers)
+        queries = [f'site:facebook.com "{keyword}" {m}' for m in modifiers[:3]]
         out: List[Dict[str, Any]] = []
         skipped_web = 0
         seen: set[str] = set()
@@ -246,7 +251,7 @@ class LeadDepartment:
                     if self._is_external_website(href):
                         skipped_web += 1
                     continue
-                if clean_url.lower() in seen:
+                if clean_url.lower() in seen or clean_url.lower() in self._seen_urls:
                     continue
                 seen.add(clean_url.lower())
                 out.append({
@@ -313,7 +318,7 @@ class LeadDepartment:
                         except Exception:
                             pass
 
-                    if not clean_url:
+                    if not clean_url or clean_url.lower() in self._seen_urls:
                         skipped_inv += 1
                         continue
                     clean_snip = re.sub(r"\s+", " ", raw_text)[:350]
@@ -483,7 +488,21 @@ class LeadDepartment:
         limit: int = cfg["limit"]
 
         try:
-            cities = ["Dhaka", "Chattogram", "Sylhet"]
+            # Seed already-known URLs from PonnoStack DB so repeated keywords only return fresh unique leads
+            try:
+                kr = self._session.get(f"{settings.PONNOSTACK_BASE_URL}/api/leads/known-urls", timeout=5.0)
+                if kr.status_code == 200:
+                    known = ((kr.json().get("data") or {}).get("urls")) or []
+                    with self._lock:
+                        for u in known:
+                            if u:
+                                self._seen_urls.add(str(u).strip().lower())
+            except Exception:
+                pass
+
+            cities = ["Dhaka", "Chattogram", "Sylhet", "Gazipur", "Narayanganj", "Rajshahi", "Khulna", "Cumilla"]
+            random.shuffle(cities)
+            cities = cities[:4]
             for round_idx in range(len(cities)):
                 if self._stop_event.is_set() or self.found_count >= limit:
                     break
