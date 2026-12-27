@@ -28,6 +28,8 @@ class Settings:
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "").strip()
     OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "").strip()
+    FB_PAGE_ID: str = os.getenv("FB_PAGE_ID", "").strip()
+    FB_PAGE_ACCESS_TOKEN: str = os.getenv("FB_PAGE_ACCESS_TOKEN", "").strip()
 
     PONNOSTACK_BASE_URL: str = (
         os.getenv("PONNOSTACK_BASE_URL", "https://ponnostack.shop/backend").strip()
