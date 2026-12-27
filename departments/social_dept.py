@@ -3,8 +3,8 @@ import json
 import re
 import threading
 import time
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional, Tuple
+from datetime import timedelta, timezone
+from typing import Any, Dict, Tuple
 from urllib.parse import quote
 import requests
 
@@ -20,7 +20,8 @@ BDT = timezone(timedelta(hours=6))
 class SocialDepartment:
     """
     Dept 2 · Social Media & Facebook Page Auto-Poster:
-      1) Polls AI Workspace for GENERATING draft requests -> creates marketing caption + image via Gemini.
+      1) Polls AI Workspace for GENERATING draft requests -> creates marketing caption &/or image
+         using separate Caption Prompt + Image Design Preset + Layout Preset + per-post tweaks.
       2) Polls AI Workspace for due SCHEDULED posts -> uploads photo + caption to Facebook Graph API.
     """
 
@@ -46,29 +47,50 @@ class SocialDepartment:
         return f"{settings.PONNOSTACK_BASE_URL}{path}"
 
     def _generate_caption_and_image_prompt(
-        self, universal_prompt: str, topic_hint: str
+        self,
+        caption_prompt: str,
+        image_design_prompt: str,
+        layout_preset_name: str,
+        layout_preset_rules: str,
+        caption_hint: str,
+        image_hint: str,
+        mode: str = "both",
     ) -> Tuple[str, str]:
-        topic_line = f"Specific Topic/Angle for this post: {topic_hint}" if topic_hint else (
+        caption_topic = caption_hint or (
             "Choose a fresh, high-converting marketing angle for PonnoStack (e-commerce website builder "
-            "for Bangladesh F-commerce / Facebook page sellers — easy COD order management, Steadfast/Pathao "
-            "courier integration, custom store in minutes, low monthly fee)."
+            "for Bangladesh Facebook sellers — COD order management, Steadfast/Pathao courier integration, "
+            "launch own website in minutes)."
         )
-        prompt = f"""You are the Senior Social Media Marketing Strategist for PonnoStack (ponnostack.shop) in Bangladesh.
+        image_custom = image_hint or (
+            "Match the caption's main marketing message cleanly using the selected visual layout preset."
+        )
 
-UNIVERSAL BRAND & DESIGN INSTRUCTIONS FROM OWNER:
-{universal_prompt}
+        prompt = f"""You are the Senior Social Media Copywriter & Creative Director for PonnoStack (ponnostack.shop) in Bangladesh.
 
-{topic_line}
+=== 1. UNIVERSAL CAPTION / ARTICLE GUIDELINES ===
+{caption_prompt}
+
+=== 2. THIS POST'S CAPTION / ARTICLE INSTRUCTION ===
+{caption_topic}
+
+=== 3. UNIVERSAL IMAGE DESIGN & BRAND GUIDELINES ===
+{image_design_prompt}
+
+=== 4. SELECTED VISUAL LAYOUT PRESET ({layout_preset_name}) ===
+{layout_preset_rules}
+
+=== 5. THIS POST'S IMAGE / UNIQUE LAYOUT TWEAKS ===
+{image_custom}
 
 Return ONLY a valid JSON object (no markdown fences) with exactly 2 keys:
 {{
-  "caption": "Engaging Facebook marketing post in natural Bengali/Banglish (with hook, 3-4 short bullet benefits, clear CTA to ponnostack.shop / inbox, and 4-6 relevant hashtags)",
-  "image_prompt": "Detailed English prompt for a clean, modern, high-converting 1:1 square Facebook marketing poster image matching the owner's design & layout instructions. Keep any text minimal, bold, and crisp, with emerald green and clean white modern SaaS e-commerce aesthetics."
+  "caption": "Engaging Facebook marketing article/caption following Sections 1 & 2 (scroll-stopping hook, 3-4 crisp bullet points, strong CTA to ponnostack.shop/inbox, 4-6 relevant hashtags)",
+  "image_prompt": "Detailed English visual generation prompt combining Sections 3, 4 & 5 — specify exact layout, background, focal elements, bold crisp minimal text placement, typography style, and color palette for a 1:1 square Facebook poster."
 }}
 """
         res = llm_router.invoke(prompt)
         if not res.get("ok") or not res.get("response"):
-            raise RuntimeError(res.get("error") or "LLM failed to generate caption")
+            raise RuntimeError(res.get("error") or "LLM failed to generate caption/image prompt")
 
         raw = str(res["response"]).strip()
         raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
@@ -84,10 +106,10 @@ Return ONLY a valid JSON object (no markdown fences) with exactly 2 keys:
 
         caption = str(data.get("caption") or "").strip()
         image_prompt = str(data.get("image_prompt") or "").strip()
-        if not caption:
+        if mode != "image_only" and not caption:
             raise RuntimeError("Generated caption was empty")
         if not image_prompt:
-            image_prompt = f"Modern emerald green and white Bangladesh e-commerce SaaS promotional graphic for PonnoStack: {topic_hint or 'Launch your online store'}"
+            image_prompt = f"{layout_preset_rules} {image_design_prompt} {image_custom}".strip()
         return caption, image_prompt
 
     def _generate_image_bytes(self, image_prompt: str) -> Tuple[bytes, str, str]:
@@ -95,11 +117,9 @@ Return ONLY a valid JSON object (no markdown fences) with exactly 2 keys:
         Generates a 1080x1080 marketing image:
           1) Google Gemini native image generation (`gemini-2.5-flash-image` / `imagen-3.0-generate-002`)
           2) Free fallback via Pollinations.ai if Gemini image quota/model is unavailable on the key.
-        Returns (image_bytes, mime_type, provider_name).
         """
         api_key = settings.GEMINI_API_KEY
         if api_key:
-            # Try Gemini native image generation endpoint
             for model in ("gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"):
                 try:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
@@ -119,7 +139,6 @@ Return ONLY a valid JSON object (no markdown fences) with exactly 2 keys:
                 except Exception as exc:
                     logger.warning("Gemini image model %s skipped: %s", model, exc)
 
-            # Try Imagen 3 predict endpoint
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key={api_key}"
                 body = {
@@ -135,11 +154,10 @@ Return ONLY a valid JSON object (no markdown fences) with exactly 2 keys:
             except Exception as exc:
                 logger.warning("Imagen 3 endpoint skipped: %s", exc)
 
-        # Reliable free fallback so the wizard always produces an image even if Gemini image quota is 429
         try:
             seed = int(time.time()) % 999999
             fb_url = (
-                f"https://image.pollinations.ai/prompt/{quote(image_prompt[:600])}"
+                f"https://image.pollinations.ai/prompt/{quote(image_prompt[:650])}"
                 f"?width=1080&height=1080&nologo=true&seed={seed}"
             )
             r = self._session.get(fb_url, timeout=60)
@@ -151,37 +169,49 @@ Return ONLY a valid JSON object (no markdown fences) with exactly 2 keys:
 
         raise RuntimeError("Could not generate image via Gemini or fallback provider.")
 
-    def _handle_generation_job(self, job: Dict[str, Any], universal_prompt: str) -> None:
+    def _handle_generation_job(
+        self,
+        job: Dict[str, Any],
+        caption_prompt: str,
+        image_design_prompt: str,
+    ) -> None:
         post_id = job.get("id")
-        topic_hint = str(job.get("topic_hint") or "").strip()
-        regen_image_only = bool(job.get("regenerate_image_only"))
-        existing_caption = str(job.get("caption") or "").strip()
-        existing_img_prompt = str(job.get("image_prompt") or "").strip()
+        caption_hint = str(job.get("caption_hint") or job.get("topic_hint") or "").strip()
+        image_hint = str(job.get("image_hint") or "").strip()
+        layout_name = str(job.get("layout_preset_name") or "Minimal SaaS Clean")
+        layout_rules = str(job.get("layout_preset_rules") or "")
+        mode = str(job.get("regenerate_mode") or "").strip().lower()
+        if mode not in ("both", "image_only", "caption_only"):
+            mode = "image_only" if job.get("regenerate_image_only") else "both"
 
         try:
-            self.last_status = f"GENERATING_POST_{post_id}"
-            if regen_image_only and existing_caption and existing_img_prompt:
-                caption = existing_caption
-                image_prompt = existing_img_prompt
-            else:
-                caption, image_prompt = self._generate_caption_and_image_prompt(
-                    universal_prompt=universal_prompt,
-                    topic_hint=topic_hint,
-                )
+            self.last_status = f"GENERATING_POST_{post_id}_{mode.upper()}"
+            caption, image_prompt = self._generate_caption_and_image_prompt(
+                caption_prompt=caption_prompt,
+                image_design_prompt=image_design_prompt,
+                layout_preset_name=layout_name,
+                layout_preset_rules=layout_rules,
+                caption_hint=caption_hint,
+                image_hint=image_hint,
+                mode=mode,
+            )
 
-            img_bytes, mime, provider = self._generate_image_bytes(image_prompt)
-            b64 = base64.b64encode(img_bytes).decode("ascii")
-
-            payload = {
+            payload: Dict[str, Any] = {
                 "post_id": post_id,
                 "ok": True,
-                "caption": caption,
-                "image_prompt": image_prompt,
-                "image_base64": b64,
-                "image_mime": mime,
-                "provider": provider,
                 "vps_key": settings.PONNOSTACK_VPS_KEY,
             }
+
+            if mode in ("both", "caption_only"):
+                payload["caption"] = caption
+
+            if mode in ("both", "image_only"):
+                img_bytes, mime, provider = self._generate_image_bytes(image_prompt)
+                payload["image_prompt"] = image_prompt
+                payload["image_base64"] = base64.b64encode(img_bytes).decode("ascii")
+                payload["image_mime"] = mime
+                payload["provider"] = provider
+
             r = self._session.post(
                 self._api("/api/social/generation-result"),
                 json=payload,
@@ -191,7 +221,7 @@ Return ONLY a valid JSON object (no markdown fences) with exactly 2 keys:
             if r.status_code != 200:
                 logger.error("Failed to report generation result for post %s: HTTP %s %s", post_id, r.status_code, r.text[:200])
             else:
-                logger.info("Social post #%s generated successfully (%s)", post_id, provider)
+                logger.info("Social post #%s generated (%s)", post_id, mode)
             self.last_status = "IDLE"
             self.last_error = ""
         except Exception as exc:
@@ -228,8 +258,6 @@ Return ONLY a valid JSON object (no markdown fences) with exactly 2 keys:
             raise RuntimeError("FB_PAGE_ID or FB_PAGE_ACCESS_TOKEN is not configured.")
 
         if image_url:
-            # Download image bytes first and upload directly as multipart file to Meta Graph API
-            # (works even if image_url is on localhost/private host or protected!)
             img_resp = self._session.get(image_url, timeout=30)
             if img_resp.status_code == 200 and len(img_resp.content) > 1000:
                 mime = img_resp.headers.get("content-type", "image/png").split(";")[0].strip()
@@ -322,7 +350,6 @@ Return ONLY a valid JSON object (no markdown fences) with exactly 2 keys:
             self._busy_pub = False
 
     def poll_remote_jobs(self) -> None:
-        """Called from SyncService every ~5s; dispatches pending AI generations & due FB posts."""
         if not settings.PONNOSTACK_BASE_URL:
             return
 
@@ -350,8 +377,14 @@ Return ONLY a valid JSON object (no markdown fences) with exactly 2 keys:
         gen_job = data.get("pending_generation")
         if gen_job and not self._busy_gen:
             self._busy_gen = True
-            universal_prompt = str(data.get("universal_prompt") or "")
-            scheduler_service.submit_task(self._handle_generation_job, gen_job, universal_prompt)
+            caption_prompt = str(data.get("caption_prompt") or data.get("universal_prompt") or "")
+            image_design_prompt = str(data.get("image_design_prompt") or data.get("universal_prompt") or "")
+            scheduler_service.submit_task(
+                self._handle_generation_job,
+                gen_job,
+                caption_prompt,
+                image_design_prompt,
+            )
 
         due_post = data.get("due_post")
         if due_post and not self._busy_pub:
